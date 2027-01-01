@@ -1,10 +1,10 @@
 import bcrypt from "bcryptjs";
-import { QueryFailedError } from "typeorm";
+import { type EntityManager, QueryFailedError } from "typeorm";
 import { dataSource } from "../database/data-source";
 import { User, UserRole, UserStatus } from "../entities/user.entity";
 import { AppError } from "../utils/app-error";
-import { signAccessToken } from "../utils/jwt";
 import type { LoginInput, SignupInput } from "../validators/auth.validator";
+import { createSession, type DeviceInfo } from "./session.service";
 
 const BCRYPT_ROUNDS = 12;
 // Compared against when the email is unknown, so response time does not
@@ -36,7 +36,7 @@ function isDuplicateEntry(err: unknown): boolean {
   );
 }
 
-export async function signup(input: SignupInput) {
+export async function signup(input: SignupInput, device: DeviceInfo) {
   const user = users().create({
     name: input.name,
     email: input.email,
@@ -51,7 +51,11 @@ export async function signup(input: SignupInput) {
   });
 
   try {
-    await users().save(user);
+    const accessToken = await dataSource.transaction(async (manager) => {
+      await manager.save(user);
+      return createSession(manager, user.id, device);
+    });
+    return { user: toPublicUser(user), accessToken };
   } catch (err) {
     // Rely on the unique index: checking first would race with other requests.
     if (isDuplicateEntry(err)) {
@@ -59,14 +63,13 @@ export async function signup(input: SignupInput) {
     }
     throw err;
   }
-  return { user: toPublicUser(user), accessToken: signAccessToken(user.id) };
 }
 
 /** Increments in SQL, so simultaneous logins are all counted. */
-async function recordSession(userId: string) {
-  await users()
+async function incrementSessionCount(manager: EntityManager, userId: string) {
+  await manager
     .createQueryBuilder()
-    .update()
+    .update(User)
     .set({
       numberOfSessions: () => "number_of_sessions + 1",
       // A login is not a profile change, so keep the old value.
@@ -76,7 +79,7 @@ async function recordSession(userId: string) {
     .execute();
 }
 
-export async function login(input: LoginInput) {
+export async function login(input: LoginInput, device: DeviceInfo) {
   const user = await users()
     .createQueryBuilder("user")
     .addSelect("user.passwordHash")
@@ -94,8 +97,11 @@ export async function login(input: LoginInput) {
     throw new AppError(403, "ACCOUNT_SUSPENDED", "This account is suspended");
   }
 
-  await recordSession(user.id);
-  return { user: await getCurrentUser(user.id), accessToken: signAccessToken(user.id) };
+  const accessToken = await dataSource.transaction(async (manager) => {
+    await incrementSessionCount(manager, user.id);
+    return createSession(manager, user.id, device);
+  });
+  return { user: await getCurrentUser(user.id), accessToken };
 }
 
 export async function getCurrentUser(userId: string) {

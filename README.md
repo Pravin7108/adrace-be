@@ -42,6 +42,9 @@ mount the route in `src/routes/index.ts`.
 | POST | `/api/v1/auth/signup` | No |
 | POST | `/api/v1/auth/login` | No |
 | GET | `/api/v1/auth/me` | Bearer token |
+| GET | `/api/v1/auth/devices` | Bearer token |
+| POST | `/api/v1/auth/logout` | Bearer token |
+| POST | `/api/v1/auth/logout-all` | Bearer token |
 
 Signup body (all fields required):
 
@@ -56,7 +59,11 @@ Signup body (all fields required):
 }
 ```
 
-Success: `{ "data": ... }`. Failure: `{ "error": { "code", "message", "details" } }`.
+Send an `X-Device-Id` header with signup and login: a UUID the client generates
+once (`crypto.randomUUID()`) and keeps, for example in `localStorage`. `/devices`
+uses it to tell devices apart, and falls back to the user agent without it.
+
+Logout endpoints return 204 with no body. Otherwise, success: `{ "data": ... }`. Failure: `{ "error": { "code", "message", "details" } }`.
 
 ## Scripts
 

@@ -1,15 +1,16 @@
 import type { RequestHandler } from "express";
+import { isSessionActive } from "../services/session.service";
 import { AppError } from "../utils/app-error";
 import { verifyAccessToken } from "../utils/jwt";
 
-/** Requires a valid "Authorization: Bearer <token>" header. */
-export const authenticate: RequestHandler = (req, _res, next) => {
+/** Requires an "Authorization: Bearer <token>" header for a session that is still active. */
+export const authenticate: RequestHandler = async (req, _res, next) => {
   const [scheme, token] = req.headers.authorization?.split(" ") ?? [];
-  const userId = scheme?.toLowerCase() === "bearer" && token ? verifyAccessToken(token) : null;
+  const auth = scheme?.toLowerCase() === "bearer" && token ? verifyAccessToken(token) : null;
 
-  if (!userId) {
+  if (!auth || !(await isSessionActive(auth.sessionId, auth.userId))) {
     throw new AppError(401, "UNAUTHORIZED", "Authentication required");
   }
-  req.userId = userId;
+  req.auth = auth;
   next();
 };
