@@ -3,6 +3,7 @@ import path from "node:path";
 import { DataSource } from "typeorm";
 import { env } from "../config/env";
 import { User } from "../entities/user.entity";
+import { UserSession } from "../entities/user-session.entity";
 
 export const dataSource = new DataSource({
   type: "mariadb",
@@ -13,7 +14,7 @@ export const dataSource = new DataSource({
   database: env.DB_NAME,
   charset: "utf8mb4",
   timezone: "Z",
-  entities: [User],
+  entities: [User, UserSession],
   migrations: [path.join(__dirname, "migrations", "*.{ts,js}")],
   // Schema changes go through migrations only.
   synchronize: false,

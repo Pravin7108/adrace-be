@@ -32,5 +32,8 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+/** The optional X-Device-Id header. */
+export const deviceIdSchema = z.uuid().toLowerCase().optional();
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

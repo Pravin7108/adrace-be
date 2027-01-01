@@ -78,13 +78,25 @@ describe("auth", () => {
     expect(result.error?.issues[0]?.path).toEqual(["phoneNumber"]);
   });
 
+  it("rejects a malformed device ID", async () => {
+    const res = await request(app)
+      .post("/api/v1/auth/signup")
+      .set("X-Device-Id", "not-a-uuid")
+      .send(validSignup);
+    expect(res.status).toBe(400);
+  });
+
   it("rejects missing and invalid tokens", async () => {
     expect((await request(app).get("/api/v1/auth/me")).status).toBe(401);
+    expect((await request(app).get("/api/v1/auth/devices")).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/logout")).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/logout-all")).status).toBe(401);
     const res = await request(app).get("/api/v1/auth/me").set("Authorization", "Bearer junk");
     expect(res.status).toBe(401);
   });
 
   it("round-trips a signed token", () => {
-    expect(verifyAccessToken(signAccessToken("user-1"))).toBe("user-1");
+    const payload = { userId: "user-1", sessionId: "session-1" };
+    expect(verifyAccessToken(signAccessToken(payload))).toEqual(payload);
   });
 });
