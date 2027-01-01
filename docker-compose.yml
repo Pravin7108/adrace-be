@@ -1,0 +1,21 @@
+# Local development database only.
+name: adrace-be
+services:
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-adrace}
+      MARIADB_USER: ${DB_USER:-adrace}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-adrace_dev_password}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    ports:
+      - "127.0.0.1:${DB_PORT:-3307}:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+volumes:
+  mariadb_data:
