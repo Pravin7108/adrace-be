@@ -1,15 +1,14 @@
-import bcrypt from "bcryptjs";
 import { type EntityManager, QueryFailedError } from "typeorm";
 import { dataSource } from "../database/data-source";
 import { User, UserRole, UserStatus } from "../entities/user.entity";
 import { AppError } from "../utils/app-error";
-import type { LoginInput, SignupInput } from "../validators/auth.validator";
+import { hashPassword, verifyPassword } from "../utils/password";
+import type { LoginInput, SignupInput, UpdateUserInput } from "../validators/auth.validator";
 import { createSession, type DeviceInfo } from "./session.service";
 
-const BCRYPT_ROUNDS = 12;
 // Compared against when the email is unknown, so response time does not
 // reveal which emails are registered.
-const DUMMY_HASH = bcrypt.hash("unused", BCRYPT_ROUNDS);
+const DUMMY_HASH = hashPassword("unused");
 
 const users = () => dataSource.getRepository(User);
 
@@ -43,7 +42,7 @@ export async function signup(input: SignupInput, device: DeviceInfo) {
     countryCode: input.countryCode,
     phoneNumber: input.phoneNumber,
     companyName: input.companyName,
-    passwordHash: await bcrypt.hash(input.password, BCRYPT_ROUNDS),
+    passwordHash: await hashPassword(input.password),
     role: UserRole.Runner,
     status: UserStatus.Active,
     // Signing up also logs the user in.
@@ -86,7 +85,7 @@ export async function login(input: LoginInput, device: DeviceInfo) {
     .where("user.email = :email", { email: input.email })
     .getOne();
 
-  const passwordMatches = await bcrypt.compare(
+  const passwordMatches = await verifyPassword(
     input.password,
     user?.passwordHash ?? (await DUMMY_HASH),
   );
@@ -110,4 +109,9 @@ export async function getCurrentUser(userId: string) {
     throw new AppError(401, "UNAUTHORIZED", "Authentication required");
   }
   return toPublicUser(user);
+}
+
+export async function updateUser(userId: string, input: UpdateUserInput) {
+  await users().update({ id: userId }, input);
+  return getCurrentUser(userId);
 }
