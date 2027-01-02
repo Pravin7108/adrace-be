@@ -36,8 +36,8 @@ export class User {
   @Column({ name: "phone_number", type: "varchar", length: 14 })
   phoneNumber!: string;
 
-  @Column({ name: "company_name", type: "varchar", length: 150 })
-  companyName!: string;
+  @Column({ name: "company_name", type: "varchar", length: 150, nullable: true })
+  companyName!: string | null;
 
   // Excluded from queries unless explicitly selected.
   @Column({ name: "password_hash", type: "varchar", length: 100, select: false })

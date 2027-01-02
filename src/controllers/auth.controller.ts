@@ -1,8 +1,17 @@
 import type { Request, Response } from "express";
 import * as authService from "../services/auth.service";
+import * as passwordResetService from "../services/password-reset.service";
 import * as sessionService from "../services/session.service";
 import { AppError } from "../utils/app-error";
-import { deviceIdSchema, type LoginInput, type SignupInput } from "../validators/auth.validator";
+import {
+  type CheckResetTokenInput,
+  deviceIdSchema,
+  type ForgotPasswordInput,
+  type LoginInput,
+  type ResetPasswordInput,
+  type SignupInput,
+  type UpdateUserInput,
+} from "../validators/auth.validator";
 
 // Express 5 forwards rejected promises to the error handler, so no try/catch.
 // req.auth is always set on routes that use the authenticate middleware.
@@ -31,6 +40,11 @@ export async function me(req: Request, res: Response) {
   res.json({ data: await authService.getCurrentUser(req.auth!.userId) });
 }
 
+export async function updateMe(req: Request, res: Response) {
+  const data = await authService.updateUser(req.auth!.userId, req.body as UpdateUserInput);
+  res.json({ data });
+}
+
 export async function logout(req: Request, res: Response) {
   await sessionService.revokeSession(req.auth!.sessionId);
   res.status(204).end();
@@ -44,4 +58,24 @@ export async function logoutAll(req: Request, res: Response) {
 export async function devices(req: Request, res: Response) {
   const { userId, sessionId } = req.auth!;
   res.json({ data: await sessionService.getLoggedInDevices(userId, sessionId) });
+}
+
+export function forgotPassword(req: Request, res: Response) {
+  const { email } = req.body as ForgotPasswordInput;
+  // Not awaited: neither the result nor the response time may reveal whether
+  // the email is registered.
+  passwordResetService.requestPasswordReset(email).catch((err: unknown) => {
+    req.log.error({ err }, "Could not send the password reset email");
+  });
+  res.status(204).end();
+}
+
+export async function checkResetToken(req: Request, res: Response) {
+  await passwordResetService.checkResetToken((req.body as CheckResetTokenInput).token);
+  res.status(204).end();
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  await passwordResetService.resetPassword(req.body as ResetPasswordInput);
+  res.status(204).end();
 }

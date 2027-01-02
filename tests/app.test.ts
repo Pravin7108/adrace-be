@@ -2,7 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { signAccessToken, verifyAccessToken } from "../src/utils/jwt";
-import { signupSchema } from "../src/validators/auth.validator";
+import { signupSchema, updateUserSchema } from "../src/validators/auth.validator";
 
 // These tests do not need a database.
 const app = createApp();
@@ -55,7 +55,7 @@ describe("auth", () => {
         email: "nope",
         countryCode: "91",
         phoneNumber: "98-76",
-        companyName: " ",
+        companyName: 123,
         password: "short",
       });
     expect(res.status).toBe(400);
@@ -71,6 +71,16 @@ describe("auth", () => {
       role: "admin",
     });
     expect(parsed).toEqual(validSignup);
+  });
+
+  it.each([undefined, null, "", "  "])("stores company name %j as null", (companyName) => {
+    expect(signupSchema.parse({ ...validSignup, companyName }).companyName).toBeNull();
+  });
+
+  it("accepts signup without a company name field", () => {
+    const body: Partial<typeof validSignup> = { ...validSignup };
+    delete body.companyName;
+    expect(signupSchema.parse(body)).toEqual({ ...validSignup, companyName: null });
   });
 
   it("rejects phone numbers longer than 15 digits in total", () => {
@@ -94,6 +104,41 @@ describe("auth", () => {
     const res = await request(app).get("/api/v1/auth/me").set("Authorization", "Bearer junk");
     expect(res.status).toBe(401);
   });
+
+  it("validates password reset requests", async () => {
+    const forgot = await request(app).post("/api/v1/auth/forgot-password").send({ email: "nope" });
+    expect(forgot.status).toBe(400);
+    const reset = await request(app)
+      .post("/api/v1/auth/reset-password")
+      .send({ token: "", password: "short" });
+    expect(reset.status).toBe(400);
+    const fields = reset.body.error.details.map((d: { field: string }) => d.field);
+    expect(fields).toEqual(["token", "password"]);
+  });
+
+  it("gives the same answer to a reset request even when sending fails", async () => {
+    // There is no database here, so looking up the user fails.
+    const res = await request(app)
+      .post("/api/v1/auth/forgot-password")
+      .send({ email: "asha@example.com" });
+    expect(res.status).toBe(204);
+  });
+
+  it("only includes the fields sent in a user update", () => {
+    // A missing companyName must not become null, or it would be erased.
+    expect(updateUserSchema.parse({ name: " Asha " })).toStrictEqual({ name: "Asha" });
+    expect(updateUserSchema.parse({ companyName: " " })).toStrictEqual({ companyName: null });
+    expect(updateUserSchema.parse({ name: "Asha", email: "new@example.com" })).toStrictEqual({
+      name: "Asha",
+    });
+  });
+
+  it.each([{}, { name: " " }, { name: null }, { email: "new@example.com" }])(
+    "rejects the user update %j",
+    (body) => {
+      expect(updateUserSchema.safeParse(body).success).toBe(false);
+    },
+  );
 
   it("round-trips a signed token", () => {
     const payload = { userId: "user-1", sessionId: "session-1" };

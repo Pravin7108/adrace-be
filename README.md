@@ -41,12 +41,16 @@ mount the route in `src/routes/index.ts`.
 | GET | `/health` | No |
 | POST | `/api/v1/auth/signup` | No |
 | POST | `/api/v1/auth/login` | No |
+| POST | `/api/v1/auth/forgot-password` | No |
+| POST | `/api/v1/auth/reset-password/check` | No |
+| POST | `/api/v1/auth/reset-password` | No |
 | GET | `/api/v1/auth/me` | Bearer token |
+| PATCH | `/api/v1/auth/me` | Bearer token |
 | GET | `/api/v1/auth/devices` | Bearer token |
 | POST | `/api/v1/auth/logout` | Bearer token |
 | POST | `/api/v1/auth/logout-all` | Bearer token |
 
-Signup body (all fields required):
+Signup body (`companyName` is optional and stored as null if missing or blank):
 
 ```json
 {
@@ -63,7 +67,19 @@ Send an `X-Device-Id` header with signup and login: a UUID the client generates
 once (`crypto.randomUUID()`) and keeps, for example in `localStorage`. `/devices`
 uses it to tell devices apart, and falls back to the user agent without it.
 
-Logout endpoints return 204 with no body. Otherwise, success: `{ "data": ... }`. Failure: `{ "error": { "code", "message", "details" } }`.
+`PATCH /me` takes `name`, `companyName` or both and returns the updated user. Fields
+left out stay as they are, and a null or blank `companyName` clears it.
+
+Password reset: `forgot-password` takes `{ "email" }` and always returns 204, so it
+does not reveal who has an account. The emailed link opens
+`FRONTEND_URL/reset-password#token=...`, works once and expires after 5 minutes.
+`reset-password/check` takes `{ "token" }` and returns 204 if the link still works, or
+400 `EXPIRED_RESET_TOKEN` or `INVALID_RESET_TOKEN`.
+At most one email is sent per user per minute.
+`reset-password` takes `{ "token", "password" }` and logs the user out everywhere.
+Emails need the `SMTP_*` variables; without them, the link is printed in the log.
+
+Logout and password reset endpoints return 204 with no body. Otherwise, success: `{ "data": ... }`. Failure: `{ "error": { "code", "message", "details" } }`.
 
 ## Scripts
 

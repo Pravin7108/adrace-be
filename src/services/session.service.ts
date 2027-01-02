@@ -45,8 +45,16 @@ export async function revokeSession(sessionId: string): Promise<void> {
   await sessions().update({ id: sessionId, revokedAt: IsNull() }, { revokedAt: new Date() });
 }
 
-export async function revokeAllSessions(userId: string): Promise<void> {
-  await sessions().update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+/** Pass a manager to run in the caller's transaction. */
+export async function revokeAllSessions(
+  userId: string,
+  manager: EntityManager = dataSource.manager,
+): Promise<void> {
+  await manager.update(
+    UserSession,
+    { userId, revokedAt: IsNull() },
+    { revokedAt: new Date() },
+  );
 }
 
 /** Devices the user is logged in on now, most recent login first. */
